@@ -12,7 +12,6 @@
 
 1. Отключите режим приватности бота в BotFather командой `/setprivacy`, затем добавьте бота в группу. Если он уже в группе, удалите его и добавьте снова.
 2. Узнайте числовой ID группы.
-3. В каталоге проекта создайте `.env` и заполните указанные ниже поля.
 
 <details>
 <summary>Как узнать ID группы</summary>
@@ -33,6 +32,17 @@ BASH
 
 </details>
 
+### Скачивание и настройка
+
+Создайте на сервере каталог для бота и выполните в нём команды, чтобы скачать [`compose.yaml`](../../compose.yaml) и [`.env.example`](../../.env.example).
+
+```sh
+curl -fsSLo compose.yaml https://raw.githubusercontent.com/NetMoose/tgm2memo/main/compose.yaml &&
+curl -fsSLo .env.example https://raw.githubusercontent.com/NetMoose/tgm2memo/main/.env.example
+```
+
+Создайте `.env` из шаблона, затем откройте его в текстовом редакторе и заполните поля ниже. Если `.env` уже существует, отредактируйте его.
+
 ```sh
 test -e .env || install -m 600 .env.example .env
 ```
@@ -47,9 +57,13 @@ test -e .env || install -m 600 .env.example .env
 
 Обе папки должны существовать и быть доступны на запись указанному пользователю. Если синхронизация хранилища работает от `www-data`, используйте значения из `id -u www-data` и `id -g www-data`.
 
+### Запуск бота
+
+После заполнения `.env` выполните команды в том же каталоге.
+
 ```sh
-docker compose pull
-docker compose up -d
+docker compose pull &&
+docker compose up -d &&
 docker compose logs -f tgm2memo
 ```
 

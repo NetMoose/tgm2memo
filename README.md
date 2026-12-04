@@ -12,7 +12,6 @@ You need Docker Compose and a Telegram bot token from [@BotFather](https://t.me/
 
 1. Disable the bot’s Group Privacy with `/setprivacy` in BotFather, then add it to your group. If it is already a member, remove it and add it again.
 2. Get the group’s numeric chat ID.
-3. In the project directory, create `.env` and fill in the values below.
 
 <details>
 <summary>Find the chat ID</summary>
@@ -33,6 +32,17 @@ BASH
 
 </details>
 
+### Download and configure
+
+On the server, create a directory for the bot and run these commands from that directory to download [`compose.yaml`](compose.yaml) and [`.env.example`](.env.example).
+
+```sh
+curl -fsSLo compose.yaml https://raw.githubusercontent.com/NetMoose/tgm2memo/main/compose.yaml &&
+curl -fsSLo .env.example https://raw.githubusercontent.com/NetMoose/tgm2memo/main/.env.example
+```
+
+Create `.env` from the template, then open it in a text editor and fill in the values below. If `.env` already exists, edit it in place.
+
 ```sh
 test -e .env || install -m 600 .env.example .env
 ```
@@ -47,9 +57,13 @@ test -e .env || install -m 600 .env.example .env
 
 Both folders must already exist and be writable by the configured user. If vault sync runs as `www-data`, use the IDs from `id -u www-data` and `id -g www-data`.
 
+### Start the bot
+
+Once `.env` is filled in, run these commands in the same directory.
+
 ```sh
-docker compose pull
-docker compose up -d
+docker compose pull &&
+docker compose up -d &&
 docker compose logs -f tgm2memo
 ```
 
