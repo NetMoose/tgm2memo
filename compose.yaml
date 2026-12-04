@@ -1,15 +1,21 @@
 services:
   tgm2memo:
-    image: netmoose66/tgm2memo:v0.1.0
+    image: netmoose66/tgm2memo:v0.2.0
     user: "${BOT_UID:-1000}:${BOT_GID:-1000}"
     environment:
       TELEGRAM_BOT_TOKEN: "${TELEGRAM_BOT_TOKEN:?Set TELEGRAM_BOT_TOKEN in .env}"
       TELEGRAM_CHAT_ID: "${TELEGRAM_CHAT_ID:?Set TELEGRAM_CHAT_ID in .env}"
       NOTES_DIR: /notes
+      RESOURCES_DIR: /resources
     volumes:
       - type: bind
         source: "${OBSIDIAN_NOTES_DIR:?Set OBSIDIAN_NOTES_DIR in .env}"
         target: /notes
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${OBSIDIAN_RESOURCES_DIR:?Set OBSIDIAN_RESOURCES_DIR in .env}"
+        target: /resources
         bind:
           create_host_path: false
     read_only: true

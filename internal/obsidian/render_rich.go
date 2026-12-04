@@ -8,17 +8,17 @@ import (
 	"github.com/go-telegram/bot/models"
 )
 
-func renderRichBlocks(blocks []models.RichBlock) string {
+func (renderer *noteRenderer) renderRichBlocks(blocks []models.RichBlock) string {
 	var parts []string
 	for _, block := range blocks {
-		if part := renderRichBlock(block); part != "" {
+		if part := renderer.renderRichBlock(block); part != "" {
 			parts = append(parts, part)
 		}
 	}
 	return strings.Join(parts, "\n\n")
 }
 
-func renderRichBlock(block models.RichBlock) string {
+func (renderer *noteRenderer) renderRichBlock(block models.RichBlock) string {
 	switch {
 	case block.RichBlockParagraph != nil:
 		return markdown.richText(block.RichBlockParagraph.Text)
@@ -37,10 +37,10 @@ func renderRichBlock(block models.RichBlock) string {
 	case block.Type == models.RichBlockTypeDivider:
 		return "***"
 	case block.RichBlockList != nil:
-		return renderRichList(block.RichBlockList.Items)
+		return renderer.renderRichList(block.RichBlockList.Items)
 	case block.RichBlockBlockQuotation != nil:
 		quote := block.RichBlockBlockQuotation
-		return blockquote(joinContent("\n\n", renderRichBlocks(quote.Blocks), renderOptionalRichText(quote.Credit)))
+		return blockquote(joinContent("\n\n", renderer.renderRichBlocks(quote.Blocks), renderOptionalRichText(quote.Credit)))
 	case block.RichBlockPullQuotation != nil:
 		quote := block.RichBlockPullQuotation
 		return blockquote(joinContent("\n\n", markdown.richText(quote.Text), renderOptionalRichText(quote.Credit)))
@@ -49,29 +49,24 @@ func renderRichBlock(block models.RichBlock) string {
 		return callout("quote", "", joinContent("\n\n", markdown.richText(quote.Text), renderOptionalRichText(quote.Credit)), false)
 	case block.RichBlockDetails != nil:
 		details := block.RichBlockDetails
-		return callout("note", markdown.richText(details.Summary), renderRichBlocks(details.Blocks), details.IsOpen)
+		return callout("note", markdown.richText(details.Summary), renderer.renderRichBlocks(details.Blocks), details.IsOpen)
 	case block.RichBlockTable != nil:
 		return renderRichTable(block.RichBlockTable)
-	case block.RichBlockPhoto != nil:
-		return renderCaption(block.RichBlockPhoto.Caption)
+	case block.RichBlockPhoto != nil, block.RichBlockAudio != nil, block.RichBlockVoiceNote != nil, block.RichBlockDocument != nil:
+		attachment, caption := richAttachment(block)
+		return joinContent("\n\n", renderer.renderAttachment(attachment), renderCaption(caption))
 	case block.RichBlockVideo != nil:
 		return renderCaption(block.RichBlockVideo.Caption)
-	case block.RichBlockAudio != nil:
-		return renderCaption(block.RichBlockAudio.Caption)
-	case block.RichBlockVoiceNote != nil:
-		return renderCaption(block.RichBlockVoiceNote.Caption)
 	case block.RichBlockAnimation != nil:
 		return renderCaption(block.RichBlockAnimation.Caption)
-	case block.RichBlockDocument != nil:
-		return renderCaption(block.RichBlockDocument.Caption)
 	case block.RichBlockMap != nil:
 		return renderCaption(block.RichBlockMap.Caption)
 	case block.RichBlockCollage != nil:
 		collage := block.RichBlockCollage
-		return joinContent("\n\n", renderRichBlocks(collage.Blocks), renderCaption(collage.Caption))
+		return joinContent("\n\n", renderer.renderRichBlocks(collage.Blocks), renderCaption(collage.Caption))
 	case block.RichBlockSlideshow != nil:
 		slideshow := block.RichBlockSlideshow
-		return joinContent("\n\n", renderRichBlocks(slideshow.Blocks), renderCaption(slideshow.Caption))
+		return joinContent("\n\n", renderer.renderRichBlocks(slideshow.Blocks), renderCaption(slideshow.Caption))
 	case block.RichBlockButtons != nil:
 		var buttons []string
 		for _, button := range block.RichBlockButtons.Buttons {
@@ -99,12 +94,12 @@ func renderOptionalRichText(text *models.RichText) string {
 	return markdown.richText(*text)
 }
 
-func renderRichList(items []models.RichBlockListItem) string {
+func (renderer *noteRenderer) renderRichList(items []models.RichBlockListItem) string {
 	var output []string
 	for _, item := range items {
 		var parts []string
 		for _, block := range item.Blocks {
-			if content := renderRichBlock(block); content != "" {
+			if content := renderer.renderRichBlock(block); content != "" {
 				if len(parts) == 0 && block.Type == models.RichBlockTypeList {
 					parts = append(parts, "")
 				}

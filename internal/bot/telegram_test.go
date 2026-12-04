@@ -34,7 +34,7 @@ func TestGetUpdatesDecodesTelegramModels(t *testing.T) {
 	defer server.Close()
 
 	client := telegramClient{http: server.Client(), endpoint: server.URL}
-	updates, err := client.getUpdates(context.Background(), 42)
+	updates, err := client.getUpdatesWithTimeout(context.Background(), 42, pollTimeout)
 	if err != nil || len(updates) != 2 {
 		t.Fatalf("getUpdates returned %d updates, error %v", len(updates), err)
 	}
@@ -51,14 +51,14 @@ func TestGetUpdatesErrorsAndCancellation(t *testing.T) {
 		fmt.Fprint(writer, `{"ok":false,"error_code":429,"description":"private-test-token","parameters":{"retry_after":2}}`)
 	}))
 	client := telegramClient{http: server.Client(), endpoint: server.URL + "/" + fakeToken}
-	_, err := client.getUpdates(context.Background(), 0)
+	_, err := client.getUpdatesWithTimeout(context.Background(), 0, pollTimeout)
 	var apiError *telegramError
 	if !errors.As(err, &apiError) || apiError.retryAfter != 2*time.Second || strings.Contains(err.Error(), fakeToken) {
 		t.Fatalf("expected sanitized rate limit and retry_after, got %v", err)
 	}
 	server.Close()
 
-	_, err = client.getUpdates(context.Background(), 0)
+	_, err = client.getUpdatesWithTimeout(context.Background(), 0, pollTimeout)
 	if err == nil || strings.Contains(err.Error(), fakeToken) {
 		t.Fatalf("expected sanitized network error, got %v", err)
 	}
@@ -85,7 +85,7 @@ func TestGetUpdatesCancelsInFlightRequest(t *testing.T) {
 	defer cancel()
 	finished := make(chan error, 1)
 	go func() {
-		_, err := client.getUpdates(ctx, 0)
+		_, err := client.getUpdatesWithTimeout(ctx, 0, pollTimeout)
 		finished <- err
 	}()
 

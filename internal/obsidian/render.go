@@ -16,18 +16,91 @@ func RenderNote(message *models.Message) string {
 	if body == "" {
 		return ""
 	}
-	return frontmatter(message) + body
+	return frontmatter(message, noteTitle(message)) + body
+}
+
+// RenderNoteWithAttachments renders a message using the results of its file downloads.
+func RenderNoteWithAttachments(message *models.Message, resources map[string]Resource) string {
+	if len(resources) == 0 {
+		return RenderNote(message)
+	}
+	renderer := noteRenderer{resources: resources}
+	attachment := messageAttachment(message)
+	if len(attachment.Candidates) != 0 {
+		renderer.topLevelID = attachment.Candidates[0].ID
+	}
+	body := renderer.renderBody(message)
+	if !renderer.topLevelRendered {
+		media := renderer.renderAttachment(attachment)
+		if message.ShowCaptionAboveMedia {
+			body = joinContent("\n\n", body, media)
+		} else {
+			body = joinContent("\n\n", media, body)
+		}
+	}
+	if body == "" {
+		return ""
+	}
+	title := noteTitle(message)
+	if title == "" {
+		for _, attachment := range Attachments(message) {
+			if _, ok := resources[attachment.Candidates[0].ID]; ok {
+				title = attachment.label()
+				break
+			}
+		}
+	}
+	return frontmatter(message, title) + body
+}
+
+// RenderAlbumNote wraps a collected album body in the source message's metadata.
+func RenderAlbumNote(message *models.Message, caption, body string) string {
+	title := firstTextLine(caption)
+	if title == "" {
+		title = noteTitle(message)
+	}
+	if title == "" {
+		title = "Фотоальбом"
+	}
+	return frontmatter(message, title) + body
+}
+
+// RenderCaption preserves the formatting of a Telegram message caption.
+func RenderCaption(message *models.Message) string {
+	return renderEntities(message.Caption, message.CaptionEntities)
+}
+
+type noteRenderer struct {
+	resources        map[string]Resource
+	topLevelID       string
+	topLevelRendered bool
+}
+
+func (renderer *noteRenderer) renderAttachment(attachment Attachment) string {
+	if len(attachment.Candidates) == 0 {
+		return ""
+	}
+	id := attachment.Candidates[0].ID
+	body := RenderAttachment(attachment, renderer.resources[id])
+	if id == renderer.topLevelID && body != "" {
+		renderer.topLevelRendered = true
+	}
+	return body
 }
 
 func renderBody(message *models.Message) string {
+	return (&noteRenderer{}).renderBody(message)
+}
+
+func (renderer *noteRenderer) renderBody(message *models.Message) string {
 	if message.RichMessage != nil {
-		if note := renderRichBlocks(message.RichMessage.Blocks); note != "" {
+		if note := renderer.renderRichBlocks(message.RichMessage.Blocks); note != "" {
 			return note
 		}
 	}
 
 	if message.Text == "" {
-		return renderEntities(message.Caption, message.CaptionEntities)
+		return RenderCaption(message)
 	}
 
 	note := renderEntities(message.Text, message.Entities)

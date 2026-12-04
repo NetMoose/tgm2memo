@@ -20,22 +20,27 @@ type telegramClient struct {
 }
 
 type telegramError struct {
+	method     string
 	code       int
 	retryAfter time.Duration
 }
 
 func (err *telegramError) Error() string {
-	return fmt.Sprintf("Telegram getUpdates returned error %d", err.code)
+	method := err.method
+	if method == "" {
+		method = "getUpdates"
+	}
+	return fmt.Sprintf("Telegram %s returned error %d", method, err.code)
 }
 
-func (client telegramClient) getUpdates(ctx context.Context, offset int64) ([]models.Update, error) {
+func (client telegramClient) getUpdatesWithTimeout(ctx context.Context, offset int64, timeout time.Duration) ([]models.Update, error) {
 	params := struct {
 		Offset         int64    `json:"offset,omitempty"`
 		Timeout        int      `json:"timeout"`
 		AllowedUpdates []string `json:"allowed_updates"`
 	}{
 		Offset:         offset,
-		Timeout:        int(pollTimeout / time.Second),
+		Timeout:        int(timeout / time.Second),
 		AllowedUpdates: []string{"message"},
 	}
 	body, err := json.Marshal(params)

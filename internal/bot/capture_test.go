@@ -152,7 +152,7 @@ func TestPollOnceFiltersAndAcknowledgesOnlyPublishedNotes(t *testing.T) {
 	})
 	const chatID int64 = -1001
 	poll := poller{client: client, chatID: chatID}
-	poll.save = func(message *models.Message) error {
+	poll.save = func(_ context.Context, message *models.Message) error {
 		if message.ID == 12 {
 			return saveNote(filepath.Join(dir, "missing"), message, message.Text)
 		}
@@ -164,7 +164,7 @@ func TestPollOnceFiltersAndAcknowledgesOnlyPublishedNotes(t *testing.T) {
 		t.Fatal("missing writable directory should fail the update")
 	}
 
-	poll.save = func(message *models.Message) error { return saveNote(dir, message, message.Text) }
+	poll.save = func(_ context.Context, message *models.Message) error { return saveNote(dir, message, message.Text) }
 	if err := poll.pollOnce(ctx, now); err != nil {
 		t.Fatal(err)
 	}

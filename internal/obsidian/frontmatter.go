@@ -9,7 +9,7 @@ import (
 	"github.com/go-telegram/bot/models"
 )
 
-func frontmatter(message *models.Message) string {
+func frontmatter(message *models.Message, title string) string {
 	origin := messageOrigin(message)
 	source := telegramMessageLink(origin.chat, origin.messageID)
 	if source == "" {
@@ -24,7 +24,7 @@ func frontmatter(message *models.Message) string {
 
 	return fmt.Sprintf(
 		"---\ntitle:%s\nsource:%s\nauthor:%s\npublished:%s\ncreated:%s\ndescription:\ntags:\n  - \"telegram\"\n---\n\n",
-		yamlText(noteTitle(message)), yamlText(source), yamlText(origin.author),
+		yamlText(title), yamlText(source), yamlText(origin.author),
 		yamlDate(origin.date), yamlDate(message.Date),
 	)
 }
