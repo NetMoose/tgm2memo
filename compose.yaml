@@ -1,6 +1,6 @@
 services:
   tgm2memo:
-    image: netmoose66/tgm2memo:c58c339
+    image: netmoose66/tgm2memo:v0.1.0
     user: "${BOT_UID:-1000}:${BOT_GID:-1000}"
     environment:
       TELEGRAM_BOT_TOKEN: "${TELEGRAM_BOT_TOKEN:?Set TELEGRAM_BOT_TOKEN in .env}"
