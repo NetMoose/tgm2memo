@@ -10,8 +10,10 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/go-telegram/bot/models"
 )
@@ -20,7 +22,7 @@ func TestSaveNoteUsesDestinationDateAndKeepsExistingNote(t *testing.T) {
 	dir := t.TempDir()
 	message := &models.Message{
 		ID: 17, Date: 1796342400,
-		Chat: models.Chat{ID: -1001, Type: models.ChatTypeSupergroup},
+		Chat: models.Chat{ID: -1001, Type: models.ChatTypeSupergroup, Title: "NetMoose Memo"},
 		ForwardOrigin: &models.MessageOrigin{
 			Type: models.MessageOriginTypeHiddenUser,
 			MessageOriginHiddenUser: &models.MessageOriginHiddenUser{
@@ -31,6 +33,7 @@ func TestSaveNoteUsesDestinationDateAndKeepsExistingNote(t *testing.T) {
 	if err := saveNote(dir, message, "первое содержимое"); err != nil {
 		t.Fatal(err)
 	}
+	message.Chat.Title = "Новое название"
 	if err := saveNote(dir, message, "изменённое содержимое"); err != nil {
 		t.Fatal(err)
 	}
@@ -38,11 +41,60 @@ func TestSaveNoteUsesDestinationDateAndKeepsExistingNote(t *testing.T) {
 	if err := saveNote(dir, message, "второе сообщение"); err != nil {
 		t.Fatal(err)
 	}
-	assertFile(t, dir, "2026-12-04_-1001_17.md", "первое содержимое")
-	assertFile(t, dir, "2026-12-04_-1001_18.md", "второе сообщение")
+	assertFile(t, dir, "2026-12-04_NetMoose Memo_17.md", "первое содержимое")
+	assertFile(t, dir, "2026-12-04_Новое название_18.md", "второе сообщение")
 	files, err := os.ReadDir(dir)
 	if err != nil || len(files) != 2 {
 		t.Fatalf("want two complete files, got %v, %v", files, err)
+	}
+}
+
+func TestSaveNoteRecognizesNamesFromBeforeUpgrade(t *testing.T) {
+	dir := t.TempDir()
+	const old = "2026-12-04_-1001_17.md"
+	if err := os.WriteFile(filepath.Join(dir, old), []byte("сохранённый текст"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	const other = "2026-12-04_-1009_18.md"
+	if err := os.WriteFile(filepath.Join(dir, other), []byte("другая группа"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	message := &models.Message{ID: 17, Date: 1796342400, Chat: models.Chat{ID: -1001, Title: "NetMoose Memo"}}
+	if err := saveNote(dir, message, "повторная доставка"); err != nil {
+		t.Fatal(err)
+	}
+	assertFile(t, dir, old, "сохранённый текст")
+	if _, err := os.Stat(filepath.Join(dir, "2026-12-04_NetMoose Memo_17.md")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("replayed message created a second note: %v", err)
+	}
+	message.ID = 18
+	if err := saveNote(dir, message, "своё сообщение"); err != nil {
+		t.Fatal(err)
+	}
+	assertFile(t, dir, "2026-12-04_NetMoose Memo_18.md", "своё сообщение")
+	assertFile(t, dir, other, "другая группа")
+}
+
+func TestSaveNoteUsesSafeTitle(t *testing.T) {
+	dir := t.TempDir()
+	message := &models.Message{ID: 17, Date: 1796342400, Chat: models.Chat{ID: -1001, Title: "  Архив/2026: ? . "}}
+	if err := saveNote(dir, message, "заметка"); err != nil {
+		t.Fatal(err)
+	}
+	assertFile(t, dir, "2026-12-04_Архив_2026_17.md", "заметка")
+	message.ID = 18
+	message.Chat.Title = "✨" + strings.Repeat("я", 200)
+	if err := saveNote(dir, message, "другая заметка"); err != nil {
+		t.Fatal(err)
+	}
+	files, err := os.ReadDir(dir)
+	if err != nil || len(files) != 2 {
+		t.Fatalf("want two notes, got %v, %v", files, err)
+	}
+	for _, file := range files {
+		if !utf8.ValidString(file.Name()) || len(file.Name()) > 255 {
+			t.Errorf("invalid file name %q", file.Name())
+		}
 	}
 }
 
@@ -64,13 +116,13 @@ func TestSaveNoteRejectsDirectoryInPlaceOfFile(t *testing.T) {
 
 func TestPollOnceFiltersAndAcknowledgesOnlyPublishedNotes(t *testing.T) {
 	dir := t.TempDir()
-	const first = "2026-12-04_-1001_11.md"
-	const second = "2026-12-04_-1001_12.md"
+	const first = "2026-12-04_NetMoose Memo_11.md"
+	const second = "2026-12-04_NetMoose Memo_12.md"
 	const response = `{"ok":true,"result":[
-		{"update_id":108,"message":{"message_id":12,"date":1796342400,"chat":{"id":-1001,"type":"supergroup"},"text":"второе"}},
+		{"update_id":108,"message":{"message_id":12,"date":1796342400,"chat":{"id":-1001,"type":"supergroup","title":"NetMoose Memo"},"text":"второе"}},
 		{"update_id":101,"message":{"message_id":1,"date":1796342400,"chat":{"id":-1009,"type":"group"},"text":"чужой чат"}},
 		{"update_id":102,"edited_message":{"message_id":11,"date":1796342400,"chat":{"id":-1001,"type":"supergroup"},"text":"правка"}},
-		{"update_id":106,"message":{"message_id":11,"date":1796342400,"chat":{"id":-1001,"type":"supergroup"},
+		{"update_id":106,"message":{"message_id":11,"date":1796342400,"chat":{"id":-1001,"type":"supergroup","title":"NetMoose Memo"},
 			"forward_origin":{"type":"hidden_user","date":1796256000,"sender_user_name":"Sender"},"text":"первое"}}
 	]}`
 	var offsets []int64
@@ -91,7 +143,7 @@ func TestPollOnceFiltersAndAcknowledgesOnlyPublishedNotes(t *testing.T) {
 		observe(offset)
 		switch offset {
 		case 107:
-			return `{"ok":true,"result":[{"update_id":108,"message":{"message_id":12,"date":1796342400,"chat":{"id":-1001,"type":"supergroup"},"text":"второе"}}]}`
+			return `{"ok":true,"result":[{"update_id":108,"message":{"message_id":12,"date":1796342400,"chat":{"id":-1001,"type":"supergroup","title":"NetMoose Memo"},"text":"второе"}}]}`
 		case 109:
 			return `{"ok":true,"result":[]}`
 		default:

@@ -11,7 +11,11 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
+	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/go-telegram/bot/models"
 )
@@ -94,8 +98,14 @@ func (poll *poller) run(ctx context.Context) error {
 }
 
 func saveNote(dir string, message *models.Message, content string) error {
-	date := time.Unix(int64(message.Date), 0).UTC().Format(time.DateOnly)
-	name := fmt.Sprintf("%s_%d_%d.md", date, message.Chat.ID, message.ID)
+	prefix := time.Unix(int64(message.Date), 0).UTC().Format(time.DateOnly) + "_"
+	suffix := fmt.Sprintf("_%d.md", message.ID)
+	chatID := strconv.FormatInt(message.Chat.ID, 10)
+	title := fileTitle(message.Chat.Title)
+	if title == "" {
+		title = chatID
+	}
+	name := prefix + title + suffix
 	target := filepath.Join(dir, name)
 
 	info, err := os.Lstat(target)
@@ -106,6 +116,23 @@ func saveNote(dir string, message *models.Message, content string) error {
 		return fmt.Errorf("note %q exists and is not a regular file", name)
 	case !errors.Is(err, os.ErrNotExist):
 		return err
+	}
+
+	// Each output folder belongs to one Telegram group. Ignore the title
+	// when looking for its existing note, since the group can be renamed.
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		candidate, hasPrefix := strings.CutPrefix(entry.Name(), prefix)
+		label, hasSuffix := strings.CutSuffix(candidate, suffix)
+		if !hasPrefix || !hasSuffix || label == "" || !entry.Type().IsRegular() {
+			continue
+		}
+		if label == chatID || !isLegacyChatID(label) {
+			return nil
+		}
 	}
 
 	temp, err := os.CreateTemp(dir, ".tgm2memo-*")
@@ -123,4 +150,28 @@ func saveNote(dir string, message *models.Message, content string) error {
 		return err
 	}
 	return os.Rename(temp.Name(), target)
+}
+
+func isLegacyChatID(label string) bool {
+	id, err := strconv.ParseInt(label, 10, 64)
+	return err == nil && id < 0
+}
+
+func fileTitle(title string) string {
+	var safe strings.Builder
+	for _, char := range strings.TrimSpace(title) {
+		if unicode.IsControl(char) || strings.ContainsRune(`<>:"/\|?*`, char) {
+			char = '_'
+		}
+		if safe.Len()+utf8.RuneLen(char) > 120 {
+			break
+		}
+		safe.WriteRune(char)
+	}
+	label := strings.Trim(safe.String(), " ._")
+	if isLegacyChatID(label) {
+		// Keep numeric titles distinct from the original chat ID naming scheme.
+		return "Группа " + label
+	}
+	return label
 }
