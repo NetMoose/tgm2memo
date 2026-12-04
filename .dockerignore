@@ -1,0 +1,11 @@
+*
+!go.mod
+!go.sum
+!cmd/
+!cmd/bot/
+!cmd/bot/*.go
+!internal/
+!internal/bot/
+!internal/bot/*.go
+!internal/obsidian/
+!internal/obsidian/*.go

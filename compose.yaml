@@ -1,0 +1,17 @@
+services:
+  tgm2memo:
+    build:
+      context: .
+    user: "${BOT_UID:-1000}:${BOT_GID:-1000}"
+    environment:
+      TELEGRAM_BOT_TOKEN: "${TELEGRAM_BOT_TOKEN:?Set TELEGRAM_BOT_TOKEN in .env}"
+      TELEGRAM_CHAT_ID: "${TELEGRAM_CHAT_ID:?Set TELEGRAM_CHAT_ID in .env}"
+      NOTES_DIR: /notes
+    volumes:
+      - type: bind
+        source: "${OBSIDIAN_NOTES_DIR:?Set OBSIDIAN_NOTES_DIR in .env}"
+        target: /notes
+        bind:
+          create_host_path: false
+    read_only: true
+    restart: unless-stopped
