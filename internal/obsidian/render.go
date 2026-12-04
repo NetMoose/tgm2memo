@@ -10,8 +10,16 @@ import (
 	"github.com/go-telegram/bot/models"
 )
 
-// RenderNote converts a Telegram message to Obsidian Markdown.
+// RenderNote converts a Telegram message to Obsidian Markdown with YAML properties.
 func RenderNote(message *models.Message) string {
+	body := renderBody(message)
+	if body == "" {
+		return ""
+	}
+	return frontmatter(message) + body
+}
+
+func renderBody(message *models.Message) string {
 	if message.RichMessage != nil {
 		if note := renderRichBlocks(message.RichMessage.Blocks); note != "" {
 			return note

@@ -45,8 +45,8 @@ func TestRenderNoteText(t *testing.T) {
 			if err := json.Unmarshal([]byte(test.json), &message); err != nil {
 				t.Fatal(err)
 			}
-			if got := RenderNote(&message); got != test.want {
-				t.Errorf("RenderNote() = %q, want %q", got, test.want)
+			if got := renderBody(&message); got != test.want {
+				t.Errorf("renderBody() = %q, want %q", got, test.want)
 			}
 		})
 	}
@@ -77,7 +77,7 @@ func TestRenderNoteRichArticle(t *testing.T) {
 	if err := json.Unmarshal([]byte(fixture), &message); err != nil {
 		t.Fatal(err)
 	}
-	output := RenderNote(&message)
+	output := renderBody(&message)
 	wantBlocks := []string{
 		"***",
 		"## Раздел",
@@ -93,7 +93,7 @@ func TestRenderNoteRichArticle(t *testing.T) {
 		"> [!quote]-\n> Скрытая цитата",
 	}
 	if want := strings.Join(wantBlocks, "\n\n"); output != want {
-		t.Errorf("RenderNote() =\n%s\nwant:\n%s", output, want)
+		t.Errorf("renderBody() =\n%s\nwant:\n%s", output, want)
 	}
 }
 
@@ -106,9 +106,9 @@ func TestRenderNoteTablePipesAndHeaders(t *testing.T) {
 	if err := json.Unmarshal([]byte(fixture), &message); err != nil {
 		t.Fatal(err)
 	}
-	output := RenderNote(&message)
+	output := renderBody(&message)
 	want := "| Обычная |\n| --- |\n| `a\\|b` |\n\n<table>\n<tr><th>Выделено</th><td>Обычная ячейка</td></tr>\n</table>"
 	if output != want {
-		t.Errorf("RenderNote() =\n%s\nwant:\n%s", output, want)
+		t.Errorf("renderBody() =\n%s\nwant:\n%s", output, want)
 	}
 }
