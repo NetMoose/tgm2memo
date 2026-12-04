@@ -1,63 +1,58 @@
 # tgm2memo
 
-Бот сохраняет новые сообщения из одной группы Telegram в папку хранилища Obsidian. Обычная заметка получает имя вроде `2026-12-04_NetMoose Memo_115.md`. В имени используются дата сообщения в группе по UTC, название группы и ID сообщения. Если Telegram не передал пригодное название, используется ID группы. Бот переносит оформление обычного текста и структуру статей из редактора Telegram. Одиночное фото становится отдельной заметкой, а фотографии альбома попадают в одну заметку в исходном порядке с форматированными подписями.
+[Русский README](docs/ru/README.md)
 
-В начале новой заметки бот записывает YAML-свойства Obsidian с заголовком, источником, автором, датами и тегом `telegram`. В `source` попадает ссылка на оригинальное сообщение Telegram, если она доступна, затем ссылка на сообщение в настроенной группе. Если обе ссылки недоступны, бот указывает известное название чата. Поля без значения остаются пустыми.
+A Telegram bot that saves new messages from one group as Markdown notes in an Obsidian vault. It preserves formatting in messages and rich articles, adds Obsidian properties, and keeps each photo album together in one note.
 
-## Подготовка Telegram
+Photos, audio, voice messages, and documents are stored in the vault’s `_resources` folder. Obsidian displays photos and plays supported audio formats in the note. Document links show the original filename. For files over 20 MB, the bot saves the note with an explanation.
 
-1. Создайте бота через [@BotFather](https://t.me/BotFather) и получите токен.
-2. Отключите Group Privacy командой `/setprivacy` в BotFather. Добавьте бота в выделенную группу обычным участником. Если бот уже в группе, удалите его и добавьте снова после изменения настройки.
-3. До первого запуска напишите в группе `tgm2memo setup`. На машине с `bash`, `curl` и `jq` выполните команду ниже. Она запрашивает токен без отображения и печатает ID группы, в которой бот увидел тестовое сообщение.
+## Setup
 
-   ```bash
-   bash <<'BASH'
-   set -o pipefail
-   read -r -s -p 'Токен Telegram-бота: ' token </dev/tty || exit
-   printf '\n' >/dev/tty
-   printf 'url = "https://api.telegram.org/bot%s/getUpdates"\n' "$token" |
-     curl -q -fsS --config - |
-     jq -r '.result[] | .message | select(.text == "tgm2memo setup") | .chat |
-       select(.type == "group" or .type == "supergroup") | .id'
-   BASH
-   ```
+You need Docker Compose and a Telegram bot token from [@BotFather](https://t.me/BotFather).
 
-   Если ID не появился, отправьте тестовое сообщение ещё раз и проверьте настройки Privacy Mode. У токена должен быть один активный процесс опроса. Для токена, ранее использованного с webhook, сначала удалите webhook.
+1. Disable the bot’s Group Privacy with `/setprivacy` in BotFather, then add it to your group. If it is already a member, remove it and add it again.
+2. Get the group’s numeric chat ID.
+3. In the project directory, create `.env` and fill in the values below.
 
-## Запуск на сервере
+<details>
+<summary>Find the chat ID</summary>
 
-Требуются Docker Engine с плагином Docker Compose (`docker compose`) и исходящий HTTPS-доступ к `api.telegram.org`.
+With the bot stopped, send `tgm2memo setup` to the group and run this command on a machine with Bash, curl, and jq.
 
-1. Создайте внутри хранилища Obsidian отдельную папку для заметок из выбранной группы. Используйте существующую папку `_resources` в корне хранилища или создайте её. Обе папки должны быть доступны на запись пользователю контейнера. Если синхронизация работает от `www-data`, узнайте UID и GID командами `id -u www-data` и `id -g www-data` и проверьте права обеих папок.
-2. Создайте локальный файл окружения.
+```bash
+bash <<'BASH'
+set -o pipefail
+read -r -s -p 'Telegram bot token: ' token </dev/tty || exit
+printf '\n' >/dev/tty
+printf 'url = "https://api.telegram.org/bot%s/getUpdates"\n' "$token" |
+  curl -q -fsS --config - |
+  jq -r '.result[] | .message | select(.text == "tgm2memo setup") | .chat |
+    select(.type == "group" or .type == "supergroup") | .id'
+BASH
+```
 
-   ```sh
-   test -e .env || install -m 600 .env.example .env
-   ```
+</details>
 
-3. Впишите в `.env` токен, числовой ID группы и абсолютные пути в `OBSIDIAN_NOTES_DIR` и `OBSIDIAN_RESOURCES_DIR`. При обновлении добавьте в существующий `.env` строку `OBSIDIAN_RESOURCES_DIR=/путь/к/хранилищу/_resources`. Заполните `BOT_UID` и `BOT_GID` ненулевыми UID и GID пользователя, который синхронизирует файлы. По умолчанию используются `1000:1000`. Файл `.env` исключён из Git и контекста сборки.
+```sh
+test -e .env || install -m 600 .env.example .env
+```
 
-4. С тегом образа, поддерживающим вложения, проверьте конфигурацию, скачайте готовый образ и запустите бота.
+| Variable | Value |
+| --- | --- |
+| `TELEGRAM_BOT_TOKEN` | BotFather token |
+| `TELEGRAM_CHAT_ID` | Numeric group ID, including the minus sign |
+| `OBSIDIAN_NOTES_DIR` | Absolute path to the notes folder on the server |
+| `OBSIDIAN_RESOURCES_DIR` | Absolute path to `_resources` at the vault root |
+| `BOT_UID`, `BOT_GID` | Container user and group IDs, defaulting to `1000:1000` |
 
-   ```sh
-   docker compose config --quiet
-   docker compose pull tgm2memo
-   docker compose up -d tgm2memo
-   docker compose logs -f tgm2memo
-   ```
+Both folders must already exist and be writable by the configured user. If vault sync runs as `www-data`, use the IDs from `id -u www-data` and `id -g www-data`.
 
-   Для остановки используйте `docker compose stop`. Заметки и вложения остаются в подключённых папках после пересоздания контейнера.
+```sh
+docker compose pull
+docker compose up -d
+docker compose logs -f tgm2memo
+```
 
-## Вложения в Obsidian
+Send a message or photo to the group and open the new note in Obsidian. To open documents in external apps, enable **Show all file types** under **Files and links** in Obsidian.
 
-Бот кладёт фото, аудио, голосовые и документы в `_resources`. Фото отображаются прямо в заметке, в том числе между абзацами статьи. Для поддерживаемых форматов аудио и голосовых Obsidian показывает плеер. Документы открываются по ссылке с исходным именем файла. Для документов сторонних форматов включите «Показывать все типы файлов» в разделе «Файлы и ссылки» настроек Obsidian.
-
-Публичный Telegram Bot API позволяет скачивать файлы размером до 20 МБ. Для файла больше лимита бот сохраняет подпись, доступные вложения и пояснение в заметке, затем продолжает обработку сообщений.
-
-## Первая проверка
-
-Напишите многострочное сообщение с кириллицей и перешлите в группу форматированное сообщение. Убедитесь, что в выбранной папке появились две заметки и что новые сообщения из других чатов файлов не создают. Затем перезапустите контейнер и проверьте сохранность заметок.
-
-Перешлите статью из нового редактора Telegram и откройте результат в Obsidian. Проверьте порядок заголовков и списков, ссылки, код, таблицы и текст внутри сворачиваемого блока. Если в одной статье недостаточно примеров, перешлите несколько.
-
-Telegram хранит ожидающие обновления до 24 часов. После длительного простоя часть сообщений может потеряться. При повторной доставке бот распознаёт существующую заметку, включая файл с прежним названием группы или с её ID в имени.
+[MIT License](LICENSE)
